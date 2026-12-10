@@ -26,6 +26,8 @@ fi
 rm -rf "$OUT"
 mkdir -p "$OUT"
 cp -R "$SRC/." "$OUT/"
+# .png files are editable previews of the .bin images; the Pocket only uses the .bin.
+find "$OUT" -name "*.png" -delete
 
 python3 "$ROOT/scripts/reverse_bits.py" "$RBF" "$OUT/Cores/$CORE_ID/bitstream.rbf_r"
 

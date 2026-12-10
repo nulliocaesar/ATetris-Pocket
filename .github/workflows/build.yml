@@ -3,6 +3,7 @@ name: Build
 on:
   push:
     branches: [main]
+    tags: ['v*']   # a version tag also publishes a GitHub Release
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -21,6 +22,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    permissions:
+      contents: write   # for publishing releases on version tags
 
     steps:
       - name: Checkout
@@ -68,6 +71,19 @@ jobs:
             } >> "$GITHUB_STEP_SUMMARY"
           fi
 
+      - name: Check timing
+        run: |
+          python3 - <<'PY'
+          import re, sys
+          t = open("src/fpga/output_files/ap_core.sta.summary").read()
+          rows = re.findall(r"Type\s*:\s*(.*?)\nSlack\s*:\s*(\S+)", t)
+          bad = [(k, float(v)) for k, v in rows if float(v) < 0]
+          for k, v in bad:
+              print(f"::error::Timing not met: {k} slack {v}")
+          print(f"{len(rows)} timing checks, worst slack {min(float(v) for _, v in rows)} ns")
+          sys.exit(1 if bad else 0)
+          PY
+
       - name: Package release tree
         run: scripts/package.sh src/fpga/output_files/ap_core.rbf release
 
@@ -89,3 +105,25 @@ jobs:
             src/fpga/output_files/*.rpt
             src/fpga/output_files/*.summary
           if-no-files-found: ignore
+
+      # ---- Release (version tags only) ------------------------------------
+      - name: Check version matches tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          v=$(python3 -c "import json;print(json.load(open('pkg/pocket/Cores/$CORE_ID/core.json'))['core']['metadata']['version'])")
+          if [ "v$v" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match core.json version $v"
+            exit 1
+          fi
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          meta() { python3 -c "import json;print(json.load(open('pkg/pocket/Cores/$CORE_ID/core.json'))['core']['metadata']['$1'])"; }
+          zip_name="${CORE_ID}_$(meta version)_$(meta date_release).zip"
+          (cd release && zip -r -9 "../$zip_name" .)
+          unzip -l "$zip_name"
+          gh release create "$GITHUB_REF_NAME" "$zip_name" \
+            --title "$GITHUB_REF_NAME" --generate-notes --verify-tag
