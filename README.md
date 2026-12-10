@@ -108,7 +108,7 @@ Layout:
 
 ## License
 
-This project is released under the **GNU General Public License v3.0** (see [`LICENSE`](LICENSE)), the same license as the MiSTer core it is based on. Some included components have their own terms:
+This project is released under the **GNU General Public License v3.0** (see [`LICENSE`](LICENSE)). Some included components have their own terms:
 
 | Component | Path | License |
 |---|---|---|
