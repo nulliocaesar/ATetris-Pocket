@@ -734,6 +734,9 @@ set_global_assignment -name VERILOG_FILE core/atetris/FPGA_ATetris.v
 set_global_assignment -name VERILOG_FILE core/atetris/ATARI_SLAPSTIK1.v
 set_global_assignment -name VERILOG_FILE core/atetris/DPRAMs.v
 set_global_assignment -name VERILOG_FILE core/atetris/HVGEN.v
+# fourWay: controls_top.sv includes header.sv, socd.sv and diagonal.sv itself
+set_global_assignment -name SYSTEMVERILOG_FILE core/atetris/fourWay/controls_top.sv
+set_global_assignment -name SEARCH_PATH core/atetris/fourWay
 set_global_assignment -name QIP_FILE core/atetris/t65/t65.qip
 set_global_assignment -name QIP_FILE core/atetris/Pokey/Pokey.qip
 set_instance_assignment -name WEAK_PULL_UP_RESISTOR ON -to bridge_1wire
