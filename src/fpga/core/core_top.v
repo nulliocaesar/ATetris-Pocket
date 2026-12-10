@@ -533,12 +533,18 @@ atetris_pll pll (
 // Hold the game in reset until the PLL is locked, the host has finished
 // loading all data slots (ROM), and the host has released reset_n.
 // The combined signal crosses from clk_74a into the game clock domain.
+//
+// RESET is only used by the CPU-clock domain (CPU, POKEYs, slapstik, IRQ and
+// watchdog). Synchronize it on PCLK's rising edge: CPU-clock edges fall on
+// PCLK falling edges, so the handoff gets half a PCLK period (~70 ns).
+// Don't use MCLK here: its rising edges coincide with CPU-clock edges, which
+// would be a race.
 
     wire    core_ready_74a = reset_n & dataslot_allcomplete & pll_core_locked_s;
-    wire    core_ready_mclk;
-synch_3 s_reset(core_ready_74a, core_ready_mclk, clk_mclk);
+    wire    core_ready_pclk;
+synch_3 s_reset(core_ready_74a, core_ready_pclk, clk_pclk);
 
-    wire    game_reset = ~core_ready_mclk;
+    wire    game_reset = ~core_ready_pclk;
 
 
 // ---------------------------------------------------------------------------

@@ -723,6 +723,9 @@ set_global_assignment -name QIP_FILE apf/apf.qip
 set_global_assignment -name VERILOG_FILE core/core_top.v
 set_global_assignment -name VERILOG_FILE core/core_bridge_cmd.v
 set_global_assignment -name SDC_FILE core/core_constraints.sdc
+set_global_assignment -name TIMEQUEST_DO_REPORT_TIMING ON
+set_global_assignment -name TIMEQUEST_REPORT_WORST_CASE_TIMING_PATHS ON
+set_global_assignment -name TIMEQUEST_REPORT_NUM_WORST_CASE_TIMING_PATHS 20
 set_global_assignment -name VERILOG_FILE core/atetris_pll.v
 set_global_assignment -name VERILOG_FILE core/atetris/FPGA_ATetris.v
 set_global_assignment -name VERILOG_FILE core/atetris/ATARI_SLAPSTIK1.v
