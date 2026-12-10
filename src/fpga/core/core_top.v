@@ -586,6 +586,62 @@ end
 
 
 // ---------------------------------------------------------------------------
+// Inputs
+//
+// cont1_key / cont2_key (clk_74a) bits used:
+//   [0] up  [1] down  [2] left  [3] right  [4] A  [5] B  [14] select  [15] start
+// Controller 1 = player 1 (built-in controls, or the first dock controller),
+// controller 2 = player 2 (second dock controller).
+//
+//   D-pad      move (left / right / down); up is unused by the game
+//   A or B     rotate
+//   Start      rotate. The game has no start button; rotate starts a game
+//              after a coin, so Start doubles as rotate, as on MiSTer.
+//   Select     coin
+//
+// Directions go through Eniva's enhanced4wayjoy diagonal filter, like the
+// MiSTer core. Its mode is fixed to "disabled" (the MiSTer default) until
+// the Phase 7 settings menu.
+
+    wire    [15:0]  p1_key, p2_key;
+synch_3 #(.WIDTH(16)) s_p1(cont1_key[15:0], p1_key, clk_pclk);
+synch_3 #(.WIDTH(16)) s_p2(cont2_key[15:0], p2_key, clk_pclk);
+
+    wire    [3:0]   diag_mode = 4'd0;   // MODE_DISABLED
+    wire    [3:0]   p1_dir, p2_dir;     // {up, down, left, right}
+
+enhanced4wayjoy p1_4way (
+    .clock      ( clk_pclk ),
+    .dirinput   ( { p1_key[0], p1_key[1], p1_key[2], p1_key[3] } ),
+    .diroutput  ( p1_dir ),
+    .m_mode     ( diag_mode )
+);
+
+enhanced4wayjoy p2_4way (
+    .clock      ( clk_pclk ),
+    .dirinput   ( { p2_key[0], p2_key[1], p2_key[2], p2_key[3] } ),
+    .diroutput  ( p2_dir ),
+    .m_mode     ( diag_mode )
+);
+
+    wire    p1_rotate = p1_key[4] | p1_key[5] | p1_key[15];
+    wire    p2_rotate = p2_key[4] | p2_key[5] | p2_key[15];
+    wire    coin1     = p1_key[14];
+    wire    coin2     = p2_key[14];
+    wire    self_test = 1'b0;           // Phase 7 setting
+
+    // Active-low game input bus, registered on clk_pclk. It's read in the
+    // CPU-clock domain, whose edges are half a PCLK period after PCLK rising.
+    // Order: {SELFT, COIN2, COIN1, P2LF, P2RG, P2DW, P2RO, P1LF, P1RG, P1DW, P1RO}
+    reg     [10:0]  game_inp = 11'h7FF;
+always @(posedge clk_pclk) begin
+    game_inp <= ~{ self_test, coin2, coin1,
+                   p2_dir[1], p2_dir[0], p2_dir[2], p2_rotate,
+                   p1_dir[1], p1_dir[0], p1_dir[2], p1_rotate };
+end
+
+
+// ---------------------------------------------------------------------------
 // Game
 
     wire    [8:0]   hpos, vpos;
@@ -596,7 +652,7 @@ FPGA_ATETRIS atetris (
     .MCLK           ( clk_mclk ),
     .RESET          ( game_reset ),
 
-    .INP            ( 11'h7FF ),        // active low, all released (inputs are Phase 6)
+    .INP            ( game_inp ),
 
     .HPOS           ( hpos ),
     .VPOS           ( vpos ),
