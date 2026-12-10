@@ -319,6 +319,9 @@ always @(*) begin
     32'h10xxxxxx: begin
         bridge_rd_data <= settings_rd_data;
     end
+    32'h20xxxxxx: begin
+        bridge_rd_data <= nvram_rd_word;
+    end
     32'hF8xxxxxx: begin
         bridge_rd_data <= cmd_bridge_rd_data;
     end
@@ -596,6 +599,81 @@ end
 
 
 // ---------------------------------------------------------------------------
+// High score NVRAM (data slot 2, nonvolatile, 512 bytes)
+//
+// The game's NVRAM is a 512-byte dual-port RAM (DPRAM_B in ATETRIS_RAMS).
+// Port B (hs_*) runs on clk_74a and is mapped onto the bridge at
+// 0x20000000-0x200001FF. The host writes the save file there at startup
+// (before the game leaves reset) and reads it back when the core quits.
+// Bridge words are 32-bit big-endian, so each is split into / assembled from
+// 4 byte accesses on the 8-bit port, like the ROM loader. A bridge read only
+// has to be answered by the next read strobe, which is far longer than the
+// ~7 cycles the assembly takes.
+//
+// With no save file, nothing is loaded and the RAM keeps its power-up 0xFF,
+// which the game treats as "no high scores yet" (same as MiSTer).
+
+    wire            nvram_sel = bridge_addr[31:24] == 8'h20;
+
+    reg     [31:0]  nvram_wr_word;
+    reg     [8:0]   nvram_wr_addr;
+    reg     [2:0]   nvram_wr_count = 3'd0;
+    reg     [8:0]   nvram_rd_addr;
+    reg     [2:0]   nvram_rd_count = 3'd0;
+    reg     [31:0]  nvram_rd_word  = 32'd0;
+    // Read pipeline: hs_address is registered here (edge 1), the RAM
+    // registers its output on the next edge (edge 2), so a byte can be
+    // collected 2 cycles after its address is issued.
+    reg             nvram_rd_issue = 1'b0;
+    reg             nvram_rd_valid = 1'b0;      // hs_data_out holds a byte to collect
+
+    reg     [8:0]   hs_address;
+    reg     [7:0]   hs_data_in;
+    reg             hs_write = 1'b0;
+    wire    [7:0]   hs_data_out;
+
+always @(posedge clk_74a) begin
+    hs_write       <= 1'b0;
+    nvram_rd_issue <= 1'b0;
+    nvram_rd_valid <= nvram_rd_issue;
+
+    if (nvram_rd_valid)
+        nvram_rd_word <= { nvram_rd_word[23:0], hs_data_out };
+
+    if (bridge_wr && nvram_sel) begin
+        nvram_wr_word  <= bridge_wr_data;
+        nvram_wr_addr  <= { bridge_addr[8:2], 2'b00 };
+        nvram_wr_count <= 3'd4;
+    end else if (bridge_rd && nvram_sel) begin
+        nvram_rd_addr  <= { bridge_addr[8:2], 2'b00 };
+        nvram_rd_count <= 3'd4;
+    end else if (nvram_wr_count != 3'd0) begin
+        hs_address     <= nvram_wr_addr;
+        hs_data_in     <= nvram_wr_word[31:24];
+        hs_write       <= 1'b1;
+        nvram_wr_word  <= { nvram_wr_word[23:0], 8'h00 };
+        nvram_wr_addr  <= nvram_wr_addr + 1'd1;
+        nvram_wr_count <= nvram_wr_count - 1'd1;
+    end else if (nvram_rd_count != 3'd0) begin
+        hs_address     <= nvram_rd_addr;
+        nvram_rd_issue <= 1'b1;
+        nvram_rd_addr  <= nvram_rd_addr + 1'd1;
+        nvram_rd_count <= nvram_rd_count - 1'd1;
+    end
+end
+
+    // Data slot size table: keep slot 2's entry (word 4 = ID, word 5 = size)
+    // at ID 2 / 512 bytes. The host takes the save size from this table when
+    // it flushes on quit; without a loaded file it would otherwise be 0 and
+    // no save would ever be created.
+    reg             dt_phase = 1'b0;
+always @(posedge clk_74a) dt_phase <= ~dt_phase;
+assign datatable_addr = dt_phase ? 10'd5 : 10'd4;
+assign datatable_data = dt_phase ? 32'd512 : 32'd2;
+assign datatable_wren = 1'b1;
+
+
+// ---------------------------------------------------------------------------
 // Settings (interact.json)
 //
 // 32-bit registers on the bridge (clk_74a). The Pocket menu reads them back
@@ -742,11 +820,11 @@ FPGA_ATETRIS atetris (
 
     .pause          ( game_pause ),
 
-    // High score NVRAM port (Phase 8)
-    .hs_address     ( 12'd0 ),
-    .hs_data_in     ( 8'd0 ),
-    .hs_data_out    ( ),
-    .hs_write       ( 1'b0 )
+    // High score NVRAM port (clk_74a, see above)
+    .hs_address     ( { 3'd0, hs_address } ),
+    .hs_data_in     ( hs_data_in ),
+    .hs_data_out    ( hs_data_out ),
+    .hs_write       ( hs_write )
 );
 
 
