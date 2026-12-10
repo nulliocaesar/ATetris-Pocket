@@ -1,0 +1,36 @@
+{
+    "core": {
+        "magic": "APF_VER_1",
+        "metadata": {
+            "platform_ids": [
+                "atetris"
+            ],
+            "shortname": "ATetris",
+            "description": "Atari Tetris arcade core, ported from the MiSTer core by MiSTer-X.",
+            "author": "nulliocaesar",
+            "url": "https://github.com/nulliocaesar/ATetris-Pocket",
+            "version": "0.1.0",
+            "date_release": "2026-12-10"
+        },
+        "framework": {
+            "target_product": "Analogue Pocket",
+            "version_required": "1.1",
+            "sleep_supported": false,
+            "dock": {
+                "supported": true,
+                "analog_output": false
+            },
+            "hardware": {
+                "link_port": false,
+                "cartridge_adapter": -1
+            }
+        },
+        "cores": [
+            {
+                "name": "default",
+                "id": 0,
+                "filename": "bitstream.rbf_r"
+            }
+        ]
+    }
+}

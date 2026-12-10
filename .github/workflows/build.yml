@@ -77,6 +77,8 @@ jobs:
           name: ${{ env.CORE_ID }}_${{ github.sha }}
           path: release/
           if-no-files-found: error
+          # Keep Assets/atetris/common/.put_your_roms_here so the folder exists.
+          include-hidden-files: true
 
       - name: Upload Quartus reports
         if: always()
