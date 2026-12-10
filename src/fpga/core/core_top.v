@@ -317,9 +317,7 @@ always @(*) begin
         bridge_rd_data <= 0;
     end
     32'h10xxxxxx: begin
-        // example
-        // bridge_rd_data <= example_device_data;
-        bridge_rd_data <= 0;
+        bridge_rd_data <= settings_rd_data;
     end
     32'hF8xxxxxx: begin
         bridge_rd_data <= cmd_bridge_rd_data;
@@ -544,7 +542,19 @@ atetris_pll pll (
     wire    core_ready_pclk;
 synch_3 s_reset(core_ready_74a, core_ready_pclk, clk_pclk);
 
-    wire    game_reset = ~core_ready_pclk;
+    // Changing the Self-Test setting also resets the game, so it enters or
+    // leaves test mode right away. 64 PCLK cycles = 16 CPU clocks.
+    reg             self_test_1 = 1'b0;
+    reg     [5:0]   st_reset_cnt = 6'd0;
+always @(posedge clk_pclk) begin
+    self_test_1 <= self_test_s;
+    if (self_test_s != self_test_1)
+        st_reset_cnt <= 6'd63;
+    else if (st_reset_cnt != 6'd0)
+        st_reset_cnt <= st_reset_cnt - 1'd1;
+end
+
+    wire    game_reset = ~core_ready_pclk | (st_reset_cnt != 6'd0);
 
 
 // ---------------------------------------------------------------------------
@@ -586,6 +596,55 @@ end
 
 
 // ---------------------------------------------------------------------------
+// Settings (interact.json)
+//
+// 32-bit registers on the bridge (clk_74a). The Pocket menu reads them back
+// every frame and writes them with a mask, so they must be readable.
+// Persisted values are written before the host's Reset Exit command.
+//
+//   0x10000000  [3:0]  Diagonal mode (enhanced4wayjoy m_mode, 0..5)  default 0
+//   0x10000004  [0]    Self-test switch                               default 0
+//   0x10000008  [0]    Pause when the Pocket menu is open             default 1
+//
+// Defaults here must match "defaultval" in interact.json.
+
+    reg     [3:0]   set_diag_mode  = 4'd0;
+    reg             set_self_test  = 1'b0;
+    reg             set_pause_menu = 1'b1;
+
+always @(posedge clk_74a) begin
+    if (bridge_wr && bridge_addr[31:24] == 8'h10) begin
+        case (bridge_addr[3:2])
+        2'd0: set_diag_mode  <= bridge_wr_data[3:0];
+        2'd1: set_self_test  <= bridge_wr_data[0];
+        2'd2: set_pause_menu <= bridge_wr_data[0];
+        default: ;
+        endcase
+    end
+end
+
+    reg     [31:0]  settings_rd_data;
+always @(*) begin
+    case (bridge_addr[3:2])
+    2'd0:    settings_rd_data = { 28'd0, set_diag_mode };
+    2'd1:    settings_rd_data = { 31'd0, set_self_test };
+    2'd2:    settings_rd_data = { 31'd0, set_pause_menu };
+    default: settings_rd_data = 32'd0;
+    endcase
+end
+
+    // Into the game clock domain. Each signal is a quasi-static level; the
+    // 4-bit mode can only be torn for one PCLK cycle while it changes.
+    wire    [3:0]   diag_mode;
+    wire            self_test_s, pause_menu_s, inmenu_s;
+synch_3 #(.WIDTH(7)) s_settings(
+    { set_diag_mode, set_self_test, set_pause_menu, osnotify_inmenu },
+    { diag_mode, self_test_s, pause_menu_s, inmenu_s },
+    clk_pclk
+);
+
+
+// ---------------------------------------------------------------------------
 // Inputs
 //
 // cont1_key / cont2_key (clk_74a) bits used:
@@ -599,15 +658,15 @@ end
 //              after a coin, so Start doubles as rotate, as on MiSTer.
 //   Select     coin
 //
+//   X          pause / resume (either player), like MiSTer's Pause button
+//
 // Directions go through Eniva's enhanced4wayjoy diagonal filter, like the
-// MiSTer core. Its mode is fixed to "disabled" (the MiSTer default) until
-// the Phase 7 settings menu.
+// MiSTer core. Its mode comes from the Diagonal setting.
 
     wire    [15:0]  p1_key, p2_key;
 synch_3 #(.WIDTH(16)) s_p1(cont1_key[15:0], p1_key, clk_pclk);
 synch_3 #(.WIDTH(16)) s_p2(cont2_key[15:0], p2_key, clk_pclk);
 
-    wire    [3:0]   diag_mode = 4'd0;   // MODE_DISABLED
     wire    [3:0]   p1_dir, p2_dir;     // {up, down, left, right}
 
 enhanced4wayjoy p1_4way (
@@ -628,7 +687,22 @@ enhanced4wayjoy p2_4way (
     wire    p2_rotate = p2_key[4] | p2_key[5] | p2_key[15];
     wire    coin1     = p1_key[14];
     wire    coin2     = p2_key[14];
-    wire    self_test = 1'b0;           // Phase 7 setting
+    wire    self_test = self_test_s;
+
+    // Pause: X toggles; the Pocket menu pauses too unless disabled in settings.
+    // Held while the game is in reset so a toggle can't be left half-set.
+    reg             pause_toggle = 1'b0;
+    reg             pause_btn_1  = 1'b0;
+    reg             game_pause   = 1'b0;
+    wire            pause_btn    = p1_key[6] | p2_key[6];
+always @(posedge clk_pclk) begin
+    pause_btn_1 <= pause_btn;
+    if (game_reset)
+        pause_toggle <= 1'b0;
+    else if (pause_btn & ~pause_btn_1)
+        pause_toggle <= ~pause_toggle;
+    game_pause <= pause_toggle | (inmenu_s & pause_menu_s);
+end
 
     // Active-low game input bus, registered on clk_pclk. It's read in the
     // CPU-clock domain, whose edges are half a PCLK period after PCLK rising.
@@ -666,7 +740,7 @@ FPGA_ATETRIS atetris (
     .ROMDT          ( rom_data ),
     .ROMEN          ( rom_we ),
 
-    .pause          ( 1'b0 ),
+    .pause          ( game_pause ),
 
     // High score NVRAM port (Phase 8)
     .hs_address     ( 12'd0 ),
@@ -758,7 +832,9 @@ assign video_hs           = vidout_hs;
 // the sample can change.
 
     reg     [15:0]  audio_pclk = 16'd0;
-always @(posedge clk_pclk) audio_pclk <= { game_audio[14:0], 1'b0 };
+// Muted while paused: the CPU stops but the POKEYs keep playing their last
+// notes, which would otherwise drone for as long as the game is paused.
+always @(posedge clk_pclk) audio_pclk <= game_pause ? 16'd0 : { game_audio[14:0], 1'b0 };
 
     reg     [15:0]  audio_s1, audio_s2;
     reg     [15:0]  audio_74a = 16'd0;
