@@ -24,7 +24,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       # The Quartus image is ~6.4 GB compressed and much larger once unpacked,
       # more than the default runner's free disk. Remove preinstalled SDKs we
@@ -72,7 +72,7 @@ jobs:
         run: scripts/package.sh src/fpga/output_files/ap_core.rbf release
 
       - name: Upload release
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ env.CORE_ID }}_${{ github.sha }}
           path: release/
@@ -80,7 +80,7 @@ jobs:
 
       - name: Upload Quartus reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: quartus-reports_${{ github.sha }}
           path: |
