@@ -1,0 +1,10 @@
+Atari Tetris (1988) arcade core for Analogue Pocket.
+
+Ported from the MiSTer core by MiSTer-X:
+https://github.com/MiSTer-devel/Arcade-ATetris_MiSTer
+
+ROM: place atetris.rom (128 KB) in Assets/atetris/common/.
+Build it from the MAME "atetris" set with the MRA in this
+project's pkg/rom-recipes.
+
+Work in progress: no controls or sound yet.
