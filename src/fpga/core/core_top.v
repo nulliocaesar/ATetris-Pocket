@@ -496,109 +496,185 @@ core_bridge_cmd icb (
 
 
 
-// video generation
-// ~12,288,000 hz pixel clock
+// Clocks
+
+    wire    clk_mclk;       // 14.318182 MHz
+    wire    clk_pclk;       //  7.159091 MHz
+    wire    clk_pclk_90;    //  7.159091 MHz, 90 degrees
+
+    wire    pll_core_locked;
+    wire    pll_core_locked_s;
+synch_3 s01(pll_core_locked, pll_core_locked_s, clk_74a);
+
+atetris_pll pll (
+    .refclk         ( clk_74a ),
+    .rst            ( 0 ),
+
+    .outclk_0       ( clk_mclk ),
+    .outclk_1       ( clk_pclk ),
+    .outclk_2       ( clk_pclk_90 ),
+
+    .locked         ( pll_core_locked )
+);
+
+
+// ---------------------------------------------------------------------------
+// Atari Tetris game core
 //
-// we want our video mode of 320x240 @ 60hz, this results in 204800 clocks per frame
-// we need to add hblank and vblank times to this, so there will be a nondisplay area. 
-// it can be thought of as a border around the visible area.
-// to make numbers simple, we can have 400 total clocks per line, and 320 visible.
-// dividing 204800 by 400 results in 512 total lines per frame, and 240 visible.
-// this pixel clock is fairly high for the relatively low resolution, but that's fine.
-// PLL output has a minimum output frequency anyway.
+// Clocks (see atetris_pll.v): clk_mclk 14.318 MHz master clock, clk_pclk
+// 7.159 MHz pixel clock (phase-aligned with clk_mclk), clk_pclk_90 for the
+// video output DDR clock. The CPU/sound clock (~1.19 MHz) is divided from
+// clk_pclk inside the game (ATETRIS_CLKGEN).
 
 
-assign video_rgb_clock = clk_core_12288;
-assign video_rgb_clock_90 = clk_core_12288_90deg;
-assign video_rgb = vidout_rgb;
-assign video_de = vidout_de;
-assign video_skip = vidout_skip;
-assign video_vs = vidout_vs;
-assign video_hs = vidout_hs;
+// ---------------------------------------------------------------------------
+// Reset
+//
+// Hold the game in reset until the PLL is locked, the host has finished
+// loading all data slots (ROM), and the host has released reset_n.
+// The combined signal crosses from clk_74a into the game clock domain.
 
-    localparam  VID_V_BPORCH = 'd10;
-    localparam  VID_V_ACTIVE = 'd240;
-    localparam  VID_V_TOTAL = 'd512;
-    localparam  VID_H_BPORCH = 'd10;
-    localparam  VID_H_ACTIVE = 'd320;
-    localparam  VID_H_TOTAL = 'd400;
+    wire    core_ready_74a = reset_n & dataslot_allcomplete & pll_core_locked_s;
+    wire    core_ready_mclk;
+synch_3 s_reset(core_ready_74a, core_ready_mclk, clk_mclk);
 
-    reg [15:0]  frame_count;
-    
-    reg [9:0]   x_count;
-    reg [9:0]   y_count;
-    
-    wire [9:0]  visible_x = x_count - VID_H_BPORCH;
-    wire [9:0]  visible_y = y_count - VID_V_BPORCH;
+    wire    game_reset = ~core_ready_mclk;
 
-    reg [23:0]  vidout_rgb;
-    reg         vidout_de, vidout_de_1;
-    reg         vidout_skip;
-    reg         vidout_vs;
-    reg         vidout_hs, vidout_hs_1;
-    
-    reg [9:0]   square_x = 'd135;
-    reg [9:0]   square_y = 'd95;
 
-always @(posedge clk_core_12288 or negedge reset_n) begin
+// ---------------------------------------------------------------------------
+// ROM loading
+//
+// Data slot 1 (atetris.rom, 128 KB) is written by the host to bridge address
+// 0x00000000-0x0001FFFF. The bridge delivers 32-bit big-endian words on
+// clk_74a; each word is split into 4 byte writes on the game's ROM download
+// port. That port is the write side of dual-clock block RAMs, so it runs on
+// clk_74a directly with no clock-domain crossing.
+// Byte address bit 16 selects CPU ROM (0) or character ROM (1), which is the
+// layout of the MRA's concatenated ROM image.
+//
+// A bridge word takes far longer than 4 clk_74a cycles to arrive over SPI,
+// so the 4-cycle serializer never overlaps with the next word.
 
-    if(~reset_n) begin
-    
-        x_count <= 0;
-        y_count <= 0;
-        
-    end else begin
-        vidout_de <= 0;
-        vidout_skip <= 0;
-        vidout_vs <= 0;
-        vidout_hs <= 0;
-        
-        vidout_hs_1 <= vidout_hs;
-        vidout_de_1 <= vidout_de;
-        
-        // x and y counters
-        x_count <= x_count + 1'b1;
-        if(x_count == VID_H_TOTAL-1) begin
-            x_count <= 0;
-            
-            y_count <= y_count + 1'b1;
-            if(y_count == VID_V_TOTAL-1) begin
-                y_count <= 0;
-            end
-        end
-        
-        // generate sync 
-        if(x_count == 0 && y_count == 0) begin
-            // sync signal in back porch
-            // new frame
-            vidout_vs <= 1;
-            frame_count <= frame_count + 1'b1;
-        end
-        
-        // we want HS to occur a bit after VS, not on the same cycle
-        if(x_count == 3) begin
-            // sync signal in back porch
-            // new line
-            vidout_hs <= 1;
-        end
+    reg     [31:0]  rom_word;
+    reg     [16:0]  rom_wr_addr;
+    reg     [2:0]   rom_wr_count = 3'd0;
+    reg     [16:0]  rom_addr;
+    reg     [7:0]   rom_data;
+    reg             rom_we = 1'b0;
 
-        // inactive screen areas are black
-        vidout_rgb <= 24'h0;
-        // generate active video
-        if(x_count >= VID_H_BPORCH && x_count < VID_H_ACTIVE+VID_H_BPORCH) begin
-
-            if(y_count >= VID_V_BPORCH && y_count < VID_V_ACTIVE+VID_V_BPORCH) begin
-                // data enable. this is the active region of the line
-                vidout_de <= 1;
-                
-                vidout_rgb[23:16] <= 8'd60;
-                vidout_rgb[15:8]  <= 8'd60;
-                vidout_rgb[7:0]   <= 8'd60;
-                
-            end 
-        end
+always @(posedge clk_74a) begin
+    rom_we <= 1'b0;
+    if (bridge_wr && bridge_addr[31:17] == 15'd0) begin
+        rom_word     <= bridge_wr_data;
+        rom_wr_addr  <= bridge_addr[16:0];
+        rom_wr_count <= 3'd4;
+    end else if (rom_wr_count != 3'd0) begin
+        rom_we       <= 1'b1;
+        rom_addr     <= rom_wr_addr;
+        rom_data     <= rom_word[31:24];
+        rom_word     <= {rom_word[23:0], 8'h00};
+        rom_wr_addr  <= rom_wr_addr + 1'd1;
+        rom_wr_count <= rom_wr_count - 1'd1;
     end
 end
+
+
+// ---------------------------------------------------------------------------
+// Game
+
+    wire    [8:0]   hpos, vpos;
+    wire    [7:0]   game_pixel;
+    wire    [15:0]  game_audio;     // unsigned; audio output is Phase 5
+
+FPGA_ATETRIS atetris (
+    .MCLK           ( clk_mclk ),
+    .RESET          ( game_reset ),
+
+    .INP            ( 11'h7FF ),        // active low, all released (inputs are Phase 6)
+
+    .HPOS           ( hpos ),
+    .VPOS           ( vpos ),
+    .PCLK           ( clk_pclk ),
+    .POUT           ( game_pixel ),
+
+    .AOUT           ( game_audio ),
+
+    .ROMCL          ( clk_74a ),
+    .ROMAD          ( rom_addr ),
+    .ROMDT          ( rom_data ),
+    .ROMEN          ( rom_we ),
+
+    .pause          ( 1'b0 ),
+
+    // High score NVRAM port (Phase 8)
+    .hs_address     ( 12'd0 ),
+    .hs_data_in     ( 8'd0 ),
+    .hs_data_out    ( ),
+    .hs_write       ( 1'b0 )
+);
+
+
+// ---------------------------------------------------------------------------
+// Video
+//
+// HVGEN produces the original 456x262 timing on clk_pclk and blanks RGB.
+// Active area is 336x240: HBLK is low for 337 clocks, so the last column
+// (HPOS 336) is dropped, like the MiSTer core's arcade_video #(336).
+
+    wire    [7:0]   hv_rgb;
+    wire            hv_hblk, hv_vblk, hv_hsync_n, hv_vsync_n;
+
+HVGEN hvgen (
+    .HPOS   ( hpos ),
+    .VPOS   ( vpos ),
+    .PCLK   ( clk_pclk ),
+    .iRGB   ( game_pixel ),
+    .oRGB   ( hv_rgb ),
+    .HBLK   ( hv_hblk ),
+    .VBLK   ( hv_vblk ),
+    .HSYN   ( hv_hsync_n ),
+    .VSYN   ( hv_vsync_n ),
+    .HOFFS  ( 9'd0 ),
+    .VOFFS  ( 9'd0 )
+);
+
+    // Registered on the same edge as HVGEN's oRGB, from the same pre-edge
+    // values, so hv_de lines up with hv_rgb.
+    reg             hv_de;
+always @(posedge clk_pclk) hv_de <= ~(hv_hblk | hv_vblk) && (hpos != 9'd336);
+
+    // 3-3-2 -> 8-8-8 by bit replication
+    wire    [2:0]   r3 = hv_rgb[7:5];
+    wire    [2:0]   g3 = hv_rgb[4:2];
+    wire    [1:0]   b2 = hv_rgb[1:0];
+    wire    [23:0]  rgb888 = { r3, r3, r3[2:1], g3, g3, g3[2:1], b2, b2, b2, b2 };
+
+    reg     [23:0]  vidout_rgb;
+    reg             vidout_de;
+    reg             vidout_hs, vidout_vs;
+    reg             hsync_n_1, vsync_n_1;
+
+always @(posedge clk_pclk) begin
+    hsync_n_1  <= hv_hsync_n;
+    vsync_n_1  <= hv_vsync_n;
+
+    // APF wants single-cycle, active-high sync pulses. HVGEN's syncs are
+    // active low; pulse on their falling edge. VS starts at the beginning of
+    // line 240 and HS at hcnt 360, so they never fall on the same clock.
+    vidout_hs  <= hsync_n_1 & ~hv_hsync_n;
+    vidout_vs  <= vsync_n_1 & ~hv_vsync_n;
+
+    vidout_de  <= hv_de;
+    vidout_rgb <= hv_de ? rgb888 : 24'h000000;
+end
+
+assign video_rgb_clock    = clk_pclk;
+assign video_rgb_clock_90 = clk_pclk_90;
+assign video_rgb          = vidout_rgb;
+assign video_de           = vidout_de;
+assign video_skip         = 1'b0;
+assign video_vs           = vidout_vs;
+assign video_hs           = vidout_hs;
 
 
 
@@ -653,23 +729,4 @@ end
 ///////////////////////////////////////////////
 
 
-    wire    clk_core_12288;
-    wire    clk_core_12288_90deg;
-    
-    wire    pll_core_locked;
-    wire    pll_core_locked_s;
-synch_3 s01(pll_core_locked, pll_core_locked_s, clk_74a);
-
-mf_pllbase mp1 (
-    .refclk         ( clk_74a ),
-    .rst            ( 0 ),
-    
-    .outclk_0       ( clk_core_12288 ),
-    .outclk_1       ( clk_core_12288_90deg ),
-    
-    .locked         ( pll_core_locked )
-);
-
-
-    
 endmodule

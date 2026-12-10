@@ -12,7 +12,7 @@ module FPGA_ATETRIS
 
 	input   [8:0]	HPOS,
 	input   [8:0]	VPOS,
-	output			PCLK,
+	input				PCLK,		// 7.159MHz, phase-aligned with MCLK (Pocket port: from PLL)
 	output  [7:0]	POUT,
 	
 	output [15:0]	AOUT,
@@ -46,7 +46,7 @@ wire			CPUWR,CPUIRQ;
 
 // Clock Generator
 wire PCLKx2,CPUCL,DEVCL;
-ATETRIS_CLKGEN cgen(MCLK,PCLKx2,PCLK,CPUCL,DEVCL);
+ATETRIS_CLKGEN cgen(MCLK,PCLK,PCLKx2,CPUCL,DEVCL);
 
 
 // ROMs
@@ -120,21 +120,30 @@ endmodule
 module ATETRIS_CLKGEN
 (
 	input				MCLK,		//  14.318MHz
+	input				PCLK,		//  7.1590MHz, from PLL, rising edges aligned with MCLK rising edges
 
 	output			PCLKx2,	//  14.318MHz
-	output			PCLK,		//  7.1590MHz
 
 	output			CPUCL,	//  1.1789MHz
 	output			DEVCL		// ~1.1789MHz
 );
 
-reg [2:0] clkdiv;
-always @(posedge MCLK) clkdiv <= clkdiv+1;
+// Analogue Pocket port:
+// The original divides MCLK with a 3-bit counter: PCLK = clkdiv[0] and
+// CPUCL = clkdiv[2]. On the Pocket, PCLK must be a real PLL clock so it can
+// also drive the video output. If it were still the counter's LSB, its phase
+// against the PLL pixel clock would depend on the counter's power-up state.
+//
+// clkdiv[2] toggles on the MCLK edges where clkdiv[0] goes 1->0, i.e. on
+// PCLK falling edges, every 2 PCLK cycles. A 2-bit counter on PCLK's falling
+// edge gives the same CPU clock with the same edge alignment, and its phase
+// is fixed by construction.
+reg [1:0] cdiv;
+always @(negedge PCLK) cdiv <= cdiv+1'd1;
 
 assign PCLKx2 = MCLK;
-assign PCLK   = clkdiv[0];
 
-assign CPUCL  = clkdiv[2];
+assign CPUCL  = cdiv[1];
 assign DEVCL  = ~CPUCL;
 
 endmodule
