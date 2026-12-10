@@ -726,6 +726,9 @@ set_global_assignment -name SDC_FILE core/core_constraints.sdc
 set_global_assignment -name TIMEQUEST_DO_REPORT_TIMING ON
 set_global_assignment -name TIMEQUEST_REPORT_WORST_CASE_TIMING_PATHS ON
 set_global_assignment -name TIMEQUEST_REPORT_NUM_WORST_CASE_TIMING_PATHS 20
+# The CPU/sound clock is divided from PCLK in logic (ATETRIS_CLKGEN, 805 flops).
+# Put it on a global clock network; on local routing its skew breaks hold.
+set_instance_assignment -name GLOBAL_SIGNAL "GLOBAL CLOCK" -to "core_top:ic|FPGA_ATETRIS:atetris|ATETRIS_CLKGEN:cgen|cdiv[1]"
 set_global_assignment -name VERILOG_FILE core/atetris_pll.v
 set_global_assignment -name VERILOG_FILE core/atetris/FPGA_ATetris.v
 set_global_assignment -name VERILOG_FILE core/atetris/ATARI_SLAPSTIK1.v
