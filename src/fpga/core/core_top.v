@@ -646,7 +646,7 @@ end
 
     wire    [8:0]   hpos, vpos;
     wire    [7:0]   game_pixel;
-    wire    [15:0]  game_audio;     // unsigned; audio output is Phase 5
+    wire    [15:0]  game_audio;     // unsigned 0..15360, see Audio below
 
 FPGA_ATETRIS atetris (
     .MCLK           ( clk_mclk ),
@@ -741,54 +741,41 @@ assign video_hs           = vidout_hs;
 
 
 
+// ---------------------------------------------------------------------------
+// Audio
 //
-// audio i2s silence generator
-// see other examples for actual audio generation
+// The game's AOUT is {snd, 7'b0}: snd is the sum of 8 POKEY channels (0..120),
+// so AOUT is 0..15360 and silence is 0. MiSTer marks it as unsigned and relies
+// on its audio DC filter. The Pocket has no such filter, so flipping the MSB
+// would put silence at full negative scale and pop. Instead the value is
+// passed as a positive signed sample, doubled (max 30720, no clipping).
+// Mono, sent to both channels.
 //
+// Crossing: register on PCLK (removes adder glitches; DEVCL edges are half a
+// PCLK period before PCLK rising), then into clk_74a through two flops, and
+// only accept a value seen on two consecutive clk_74a cycles, so a sample
+// caught mid-change is dropped instead of torn. clk_74a runs ~10x faster than
+// the sample can change.
 
-assign audio_mclk = audgen_mclk;
-assign audio_dac = audgen_dac;
-assign audio_lrck = audgen_lrck;
+    reg     [15:0]  audio_pclk = 16'd0;
+always @(posedge clk_pclk) audio_pclk <= { game_audio[14:0], 1'b0 };
 
-// generate MCLK = 12.288mhz with fractional accumulator
-    reg         [21:0]  audgen_accum;
-    reg                 audgen_mclk;
-    parameter   [20:0]  CYCLE_48KHZ = 21'd122880 * 2;
+    reg     [15:0]  audio_s1, audio_s2;
+    reg     [15:0]  audio_74a = 16'd0;
 always @(posedge clk_74a) begin
-    audgen_accum <= audgen_accum + CYCLE_48KHZ;
-    if(audgen_accum >= 21'd742500) begin
-        audgen_mclk <= ~audgen_mclk;
-        audgen_accum <= audgen_accum - 21'd742500 + CYCLE_48KHZ;
-    end
+    audio_s1 <= audio_pclk;
+    audio_s2 <= audio_s1;
+    if (audio_s1 == audio_s2) audio_74a <= audio_s2;
 end
 
-// generate SCLK = 3.072mhz by dividing MCLK by 4
-    reg [1:0]   aud_mclk_divider;
-    wire        audgen_sclk = aud_mclk_divider[1] /* synthesis keep*/;
-    reg         audgen_lrck_1;
-always @(posedge audgen_mclk) begin
-    aud_mclk_divider <= aud_mclk_divider + 1'b1;
-end
-
-// shift out audio data as I2S 
-// 32 total bits per channel, but only 16 active bits at the start and then 16 dummy bits
-//
-    reg     [4:0]   audgen_lrck_cnt;    
-    reg             audgen_lrck;
-    reg             audgen_dac;
-always @(negedge audgen_sclk) begin
-    audgen_dac <= 1'b0;
-    // 48khz * 64
-    audgen_lrck_cnt <= audgen_lrck_cnt + 1'b1;
-    if(audgen_lrck_cnt == 31) begin
-        // switch channels
-        audgen_lrck <= ~audgen_lrck;
-        
-    end 
-end
-
-
-///////////////////////////////////////////////
+audio_i2s i2s (
+    .clk_74a    ( clk_74a ),
+    .sample_l   ( audio_74a ),
+    .sample_r   ( audio_74a ),
+    .audio_mclk ( audio_mclk ),
+    .audio_lrck ( audio_lrck ),
+    .audio_dac  ( audio_dac )
+);
 
 
 endmodule
