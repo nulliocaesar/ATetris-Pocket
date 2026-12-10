@@ -1,7 +1,53 @@
 {
     "interact": {
         "magic": "APF_VER_1",
-        "variables": [],
+        "variables": [
+            {
+                "name": "Diagonal",
+                "id": 1,
+                "type": "list",
+                "enabled": true,
+                "persist": true,
+                "writeonly": false,
+                "address": "0x10000000",
+                "defaultval": 0,
+                "mask": "0xFFFFFFF0",
+                "options": [
+                    { "value": 0, "name": "Default" },
+                    { "value": 1, "name": "Change Direction" },
+                    { "value": 2, "name": "Keep Direction" },
+                    { "value": 3, "name": "Vertical" },
+                    { "value": 4, "name": "Horizontal" },
+                    { "value": 5, "name": "Stop" }
+                ]
+            },
+            {
+                "name": "Pause When Menu Open",
+                "id": 2,
+                "type": "check",
+                "enabled": true,
+                "persist": true,
+                "writeonly": false,
+                "address": "0x10000008",
+                "defaultval": 1,
+                "value": 1,
+                "value_off": 0,
+                "mask": "0xFFFFFFFE"
+            },
+            {
+                "name": "Self-Test",
+                "id": 3,
+                "type": "check",
+                "enabled": true,
+                "persist": false,
+                "writeonly": false,
+                "address": "0x10000004",
+                "defaultval": 0,
+                "value": 1,
+                "value_off": 0,
+                "mask": "0xFFFFFFFE"
+            }
+        ],
         "messages": []
     }
 }
