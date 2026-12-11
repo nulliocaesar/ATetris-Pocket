@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 nulliocaesar
 """Generate the Pocket core icon and platform image (original pixel art).
 
 Writes a .png (for viewing/editing) and the Pocket .bin for each:

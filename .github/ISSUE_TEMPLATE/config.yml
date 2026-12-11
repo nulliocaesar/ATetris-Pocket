@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: ROM setup help
+    url: https://github.com/nulliocaesar/ATetris-Pocket#rom
+    about: How to build atetris.rom and check it. ROMs are not provided, and requests for them are closed.
+  - name: Game-logic bugs (also in MiSTer)
+    url: https://github.com/MiSTer-devel/Arcade-ATetris_MiSTer/issues
+    about: Bugs that also happen in the MiSTer core belong in the upstream project.

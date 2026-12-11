@@ -1,0 +1,58 @@
+name: Bug report
+description: Something doesn't work right in the core.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. **Don't post ROM files, links to them, or requests for them**; those issues are closed.
+        If the same bug also happens in the [MiSTer core](https://github.com/MiSTer-devel/Arcade-ATetris_MiSTer) or in MAME, please report it there instead.
+  - type: input
+    id: core-version
+    attributes:
+      label: Core version
+      description: From the release zip name, or the core's info on the Pocket, e.g. 0.1.0
+    validations:
+      required: true
+  - type: input
+    id: firmware
+    attributes:
+      label: Pocket firmware version
+      placeholder: e.g. 2.4
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: How are you playing?
+      options:
+        - Handheld
+        - Docked (HDMI)
+        - Both
+    validations:
+      required: true
+  - type: input
+    id: controller
+    attributes:
+      label: Controller(s)
+      description: Only if docked or if the bug involves input.
+      placeholder: e.g. 8BitDo SN30 Pro, wired
+  - type: checkboxes
+    id: rom
+    attributes:
+      label: ROM check
+      options:
+        - label: My `atetris.rom` has MD5 `a0c77ec919e7958798ce6ca999df4f85` (see the README).
+          required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What you expected, what happened instead, and the steps to reproduce it. Photos or video of the screen help.
+    validations:
+      required: true
+  - type: textarea
+    id: settings
+    attributes:
+      label: Core Settings
+      description: Diagonal mode, Pause When Menu Open, and anything else that seems relevant.

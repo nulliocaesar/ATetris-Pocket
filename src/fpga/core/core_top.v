@@ -1,3 +1,9 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Atari Tetris for the Analogue Pocket: Pocket integration.
+// Copyright (c) 2026 nulliocaesar
+// Started from core_top.v in Analogue's openFPGA core-template (2022 Analogue);
+// the clocks, reset, ROM load, NVRAM, settings, inputs, game instance, video
+// and audio are this port's.
 //
 // User core top-level
 //
