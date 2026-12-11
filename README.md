@@ -79,7 +79,15 @@ The high score table (the board's 512-byte NVRAM) is saved to `Saves/atetris/nul
 
 ## Building from source
 
-The core targets Quartus Prime 18.1 Lite (device 5CEBA4F23C8). Every push and pull request is built by GitHub Actions in the [`raetro/quartus:pocket`](https://hub.docker.com/r/raetro/quartus) container (see `.github/workflows/build.yml`), which uploads the SD-card tree as an artifact. Pushing a version tag (`v*`) also publishes a GitHub Release.
+The core targets Quartus Prime 18.1 Lite (device 5CEBA4F23C8). Every push and pull request is built by GitHub Actions in the [`raetro/quartus:pocket`](https://hub.docker.com/r/raetro/quartus) container (see `.github/workflows/build.yml`), which uploads the SD-card tree as an artifact. The build fails if any timing requirement is not met.
+
+To release version `X.Y.Z`:
+
+1. Set `version` (`X.Y.Z`) and `date_release` in `pkg/pocket/Cores/nulliocaesar.ATetris/core.json`.
+2. Write the release notes in `.github/release-notes/vX.Y.Z.md`.
+3. Merge to `main`, then tag and push: `git tag vX.Y.Z && git push origin vX.Y.Z`.
+
+The tag build checks both files, then publishes a GitHub Release with the SD-card zip `nulliocaesar.ATetris_<version>_<date>.zip` and those notes.
 
 To build locally with Quartus 18.1:
 
