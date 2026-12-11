@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 nulliocaesar
 """Reverse the bit order of every byte in a Quartus .rbf.
 
 The Analogue Pocket loads bitstreams as `bitstream.rbf_r`: the raw binary

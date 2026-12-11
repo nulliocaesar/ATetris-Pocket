@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 nulliocaesar
 # Build atetris.rom from the MAME ROM set with ORCA (Open ROM Conversion
 # Assistant): https://github.com/opengateware/tools-orca
 #

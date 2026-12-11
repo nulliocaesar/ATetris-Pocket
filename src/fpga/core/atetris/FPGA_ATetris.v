@@ -2,6 +2,13 @@
 	FPGA Atari-Tetris
 
 					Copyright (c) 2019 MiSTer-X
+
+	Modified 2026-12 by nulliocaesar for the
+	Analogue Pocket port: ATETRIS_CLKGEN takes
+	PCLK from a PLL instead of dividing MCLK,
+	and derives the CPU clock from PCLK with the
+	same edge alignment as the original. See the
+	comments in ATETRIS_CLKGEN. No other changes.
 *********************************************/
 module FPGA_ATETRIS
 (

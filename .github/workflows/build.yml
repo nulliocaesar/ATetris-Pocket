@@ -12,22 +12,26 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# Read-only by default. Only the release job (version tags) gets write access.
+permissions:
+  contents: read
+
 env:
   # Quartus Prime 18.1 Lite with Cyclone V support, published by Raetro
   # (openGateware) for Pocket cores. Same major version as the template's .qsf.
-  QUARTUS_IMAGE: raetro/quartus:pocket
+  # Pinned by digest (tag "pocket") so a changed upstream image can't change
+  # what we build.
+  QUARTUS_IMAGE: raetro/quartus@sha256:5572fce025806b778bb80b6d8c4350f5486ae78072892080897d80072d226a55
   CORE_ID: nulliocaesar.ATetris
 
 jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 90
-    permissions:
-      contents: write   # for publishing releases on version tags
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
       # On version tags, fail fast (before the long build) if the release
       # isn't ready: core.json must carry the tag's version, and the release
@@ -105,7 +109,7 @@ jobs:
         run: scripts/package.sh src/fpga/output_files/ap_core.rbf release
 
       - name: Upload release
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ env.CORE_ID }}_${{ github.sha }}
           path: release/
@@ -115,7 +119,7 @@ jobs:
 
       - name: Upload Quartus reports
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: quartus-reports_${{ github.sha }}
           path: |
@@ -123,9 +127,26 @@ jobs:
             src/fpga/output_files/*.summary
           if-no-files-found: ignore
 
-      # ---- Release (version tags only) ------------------------------------
+  # ---- Release (version tags only) ----------------------------------------
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write   # create the GitHub Release
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+
+      - name: Download release tree
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ env.CORE_ID }}_${{ github.sha }}
+          path: release/
+
       - name: Publish GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

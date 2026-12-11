@@ -1,0 +1,11 @@
+name: Feature request
+description: Suggest an improvement to the core.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like?
+      description: Describe the feature and why it would help. If other Pocket or MiSTer cores already do it, link them.
+    validations:
+      required: true

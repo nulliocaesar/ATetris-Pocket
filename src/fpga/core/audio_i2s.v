@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 nulliocaesar
 //
 // I2S audio transmitter for the Analogue Pocket, 48 kHz, 16-bit signed stereo.
 //

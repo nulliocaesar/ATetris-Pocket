@@ -1,0 +1,17 @@
+# macOS
+.DS_Store
+
+# Packaging output (scripts/package.sh)
+release/
+*.zip
+
+# ROMs: never commit them. These are where ORCA reads and writes.
+pkg/rom-recipes/roms/*
+!pkg/rom-recipes/roms/checklist.sha1
+pkg/rom-recipes/Assets/atetris/common/*
+!pkg/rom-recipes/Assets/atetris/common/checklist.sha1
+*.rom
+*.sav
+
+# Python
+__pycache__/
