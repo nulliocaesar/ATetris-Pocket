@@ -6,7 +6,7 @@
                 "atetris"
             ],
             "shortname": "ATetris",
-            "description": "Atari Tetris arcade core, ported from the MiSTer core by MiSTer-X.",
+            "description": "Atari Tetris (1988) arcade core, ported from MiSTer",
             "author": "nulliocaesar",
             "url": "https://github.com/nulliocaesar/ATetris-Pocket",
             "version": "0.1.0",

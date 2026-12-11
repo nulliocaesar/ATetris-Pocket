@@ -1,10 +1,17 @@
-Atari Tetris (1988) arcade core for Analogue Pocket.
+Atari Tetris (Atari Games, 1988) arcade core for the Analogue Pocket.
+Ported from the MiSTer core by MiSTer-X.
 
-Ported from the MiSTer core by MiSTer-X:
-https://github.com/MiSTer-devel/Arcade-ATetris_MiSTer
+ROM: place atetris.rom in Assets/atetris/common/
+(build it from the MAME "atetris" set, see the README).
 
-ROM: place atetris.rom (128 KB) in Assets/atetris/common/.
-Build it from the MAME "atetris" set with the MRA in this
-project's pkg/rom-recipes.
+Controls
+  D-pad      Move left / right, drop
+  A / B      Rotate
+  Start      Rotate (also starts a game after a coin)
+  Select     Coin
+  X          Pause
 
-Work in progress: no controls or sound yet.
+Player 2 uses the second controller in the dock.
+High scores are saved when you quit the core.
+
+https://github.com/nulliocaesar/ATetris-Pocket
